@@ -65,6 +65,7 @@ button.ringkas small{display:block;color:var(--mut)}
 <body>
 <main>
 <header><h1>💜 Catat Pesanan</h1><p>Jualan, uang, dan hutang dalam satu tempat</p><p id="jam"></p></header>
+<div class="card" style="padding:10px 14px;font-size:.85rem"><b id="siapa">Belum masuk</b><p id="surel" style="overflow-wrap:anywhere"></p><p id="awan" role="status"></p></div>
 <div class="card"><p>Uang saat ini</p><b id="saldo">Rp0</b><p>Pemasukan: <span id="masuk">Rp0</span><br>Pengeluaran: <span id="keluar">Rp0</span></p></div>
 <div class="card"><h2>Saldo per rekening</h2><label for="urut">Urutkan</label><select id="urut"><option value="">Urutan ditambahkan</option><option value="besar">Nominal terbesar</option><option value="kecil">Nominal terkecil</option></select><div id="akunlist"></div></div>
 <form class="card" id="r">
@@ -401,7 +402,7 @@ window.claude?.hot?.ready?window.claude.hot.ready(back):back(window.claude?.hot?
 
 <div id="gerbang" style="position:fixed;inset:0;z-index:9;background:var(--bg);display:grid;place-content:center;gap:12px;padding:24px;text-align:center">
 <h2>💜 Catat Pesanan Online</h2><p id="status">Memuat...</p><button type="button" class="main" id="masukG">Masuk dengan Google</button></div>
-<button type="button" id="keluarG" style="display:block;margin:0 auto 110px">Keluar akun</button>
+<button type="button" id="keluarG" style="display:block;margin:0 auto 110px">Keluar / ganti akun</button>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
@@ -422,20 +423,26 @@ else{
   const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
   let ref=null,stop=null;
   const simpanLokal=window.save;
-  window.save=()=>{simpanLokal();if(ref)setDoc(ref,{data,kas,akun,hutang,log,piutang}).catch(()=>alert('Gagal menyimpan online. Cek internet Anda.'))};
-  el_('masukG').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>tulis('Gagal masuk. Buka di Chrome atau Safari, lalu coba lagi.'));
+  let urut=0;
+  const awan=t=>el_('awan').textContent=t;
+  window.save=()=>{simpanLokal();if(!ref)return;const n=++urut;awan('⏳ Menyimpan... (kalau lama, cek internet)');
+    const gagal=e=>awan('⚠️ Gagal menyimpan online: '+(e.code||e.message));
+    try{setDoc(ref,JSON.parse(JSON.stringify({data,kas,akun,hutang,log,piutang}))).then(()=>{if(n===urut)awan('☁️ Tersimpan online ✓')},gagal)}catch(e){gagal(e)}};
+  const google=new GoogleAuthProvider();google.setCustomParameters({prompt:'select_account'});
+  el_('masukG').onclick=()=>signInWithPopup(auth,google).catch(()=>tulis('Gagal masuk. Buka di Chrome atau Safari, lalu coba lagi.'));
   el_('keluarG').onclick=async()=>{await signOut(auth);['pesanan','kas','akun','hutang','log','piutang'].forEach(k=>localStorage.removeItem(k));location.reload()};
   onAuthStateChanged(auth,user=>{
     if(stop)stop();ref=null;el_('gerbang').style.display='grid';
     if(!user){tulis('Masuk untuk membuka catatan Anda.');el_('masukG').hidden=false;return}
     el_('masukG').hidden=true;tulis('Mengambil catatan...');
+    el_('siapa').textContent='👤 '+(user.displayName||'Akun Google');el_('surel').textContent=user.email||'';
     const r=doc(db,'users',user.uid);
     stop=onSnapshot(r,{includeMetadataChanges:true},snap=>{
       if(snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
       const d=snap.data()||{};
       data=d.data||[];kas=d.kas||[];akun=d.akun||['Tunai'];hutang=d.hutang||[];log=d.log||[];piutang=d.piutang||[];
-      ref=r;simpanLokal();render();el_('gerbang').style.display='none';
-    },()=>tulis('Tidak bisa membaca data. Cek aturan Firestore.'));
+      ref=r;simpanLokal();render();el_('gerbang').style.display='none';awan('☁️ Tersinkron ✓');
+    },e=>{el_('gerbang').style.display='grid';tulis('Tidak bisa membaca data: '+e.code)});
   });
 }
 </script>
