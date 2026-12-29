@@ -91,7 +91,7 @@ header{align-items:center}header p{flex:1}#gigi{padding:4px 8px;border:0;font-si
 <header><h1>💜 Catat Pesanan</h1><p id="jam"></p><button type="button" id="gigi" aria-label="Pengaturan">⚙️</button></header>
 <div class="card"><p>Uang saat ini</p><b id="saldo">Rp0</b><p>Pemasukan: <span id="masuk">Rp0</span><br>Pengeluaran: <span id="keluar">Rp0</span></p></div>
 <div class="card" id="ingat" style="border-color:var(--warn)"><h2>🔔 Pengingat</h2><div id="ilist"></div></div>
-<div class="card"><h2>Saldo per rekening</h2><label for="urut">Urutkan</label><select id="urut"><option value="">Urutan ditambahkan</option><option value="besar">Nominal terbesar</option><option value="kecil">Nominal terkecil</option></select><div id="akunlist"></div></div>
+<div class="card"><h2>Saldo per rekening</h2><label for="urut">Urutkan</label><select id="urut"><option value="">Urutan ditambahkan</option><option value="besar">Nominal terbesar</option><option value="kecil">Nominal terkecil</option></select><details><summary style="cursor:pointer;font-weight:700;color:var(--acc);padding:10px 0">🔁 Pindah saldo</summary><form id="mvf"><label for="mvdari">Dari rekening</label><select id="mvdari" required></select><label for="mvke">Ke rekening</label><select id="mvke" required></select><label for="mvjml">Jumlah (Rp)</label><input id="mvjml" type="number" min="1" step="1" inputmode="numeric" required><button class="main">Pindahkan</button></form><p id="mvmsg" role="status"></p></details><div id="akunlist"></div></div>
 <form class="card" id="r">
 <h2>Tambah bank / e-wallet</h2>
 <label for="bank">Nama bank atau e-wallet</label><input id="bank" list="banks" placeholder="Pilih atau ketik sendiri" required>
@@ -268,7 +268,7 @@ function render(){
     const d=el('div','','item'),r=el('div','','row');
     r.append(el('b',u.ket),el('span',((u.jenis==='masuk')===(u.uang>=0)?'+':'−')+rp(Math.abs(u.uang)),'tag'+(u.jenis==='masuk'?' ok':'')));
     d.append(r,el('small',nama+' · '+waktu(u.t)+(u.note?' · '+u.note:'')));
-    if(!u.auto&&!u.koreksi){const x=ikon('🗑️','Hapus');x.onclick=()=>{if(x.dataset.sure){kas=kas.filter(v=>v!==u);catat(`Hapus catatan uang: ${u.ket} (${rp(u.uang)})`);save();render()}else{x.dataset.sure=1;x.textContent='Yakin? 🗑️'}};d.append(x)}
+    if(!u.auto&&!u.koreksi){const x=ikon('🗑️','Hapus');x.onclick=()=>{if(x.dataset.sure){kas=kas.filter(v=>v!==u&&!(u.pindah&&v.pindah===u.pindah));catat(`Hapus catatan uang: ${u.ket} (${rp(u.uang)})`);save();render()}else{x.dataset.sure=1;x.textContent='Yakin? 🗑️'}};d.append(x)}
     h.append(d);
   });
   const semua=[
@@ -309,7 +309,7 @@ function render(){
     aksi.append(perbaiki);aksi.hidden=true;
     ed.onclick=()=>{aksi.hidden=!aksi.hidden;kotakUbah.textContent=''};
     r.append(ed);r.style.alignItems='center';d.append(r,aksi,kotakUbah);n===0?nolA.push(d):al.append(d)});
-  const sa=$('akun'),pa=sa.value;sa.textContent='';sa.append(new Option('Pilih rekening',''));akun.forEach(x=>sa.append(new Option(`${x} (${tanda(per[x])})`,x)));sa.value=akun.includes(pa)?pa:'';saldoAkun=per;pratinjau();
+  const sa=$('akun'),pa=sa.value;sa.textContent='';sa.append(new Option('Pilih rekening',''));akun.forEach(x=>sa.append(new Option(`${x} (${tanda(per[x])})`,x)));sa.value=akun.includes(pa)?pa:'';saldoAkun=per;pratinjau();['mvdari','mvke'].forEach(id=>{const s=$(id),v=s.value;s.textContent='';s.append(new Option('Pilih rekening',''));akun.forEach(x=>s.append(new Option(`${x} (${tanda(per[x])})`,x)));s.value=akun.includes(v)?v:''});
   const hs=$('hakun'),pilih=hs.value;hs.textContent='';hs.append(new Option('Jangan tambah saldo',''));akun.forEach(a=>hs.append(new Option(a,a)));hs.value=akun.includes(pilih)?pilih:'';
   let th=0;const hl=$('hlist');hl.textContent='';
   if(!hutang.length)hl.append(el('p','Belum ada hutang.'));
@@ -440,6 +440,18 @@ $('k').onsubmit=e=>{
   kas.push({akun:$('akun').value,jenis:$('jenis').value,uang:+$('uang').value,ket:$('ket').value.trim(),note:$('note').value.trim(),t:Date.now()});
   save();e.target.reset();render();
   $('kmsg').textContent=saved?'Tersimpan ✓':'Tercatat, tetapi browser ini tidak bisa menyimpannya.';
+};
+$('mvf').onsubmit=e=>{
+  e.preventDefault();
+  const a=$('mvdari').value,b=$('mvke').value,v=Math.round(+$('mvjml').value),pesan=t=>$('mvmsg').textContent=t;
+  if(!a||!b)return pesan('Pilih kedua rekening.');
+  if(a===b)return pesan('Rekening asal dan tujuan harus berbeda.');
+  if(!(v>0))return pesan('Isi jumlahnya.');
+  if(v>(saldoAkun[a]||0))return pesan('Saldo '+a+' tidak cukup.');
+  const t=Date.now();
+  kas.push({akun:a,jenis:'masuk',uang:-v,ket:'Pindah ke '+b,awal:true,pindah:t,t},{akun:b,jenis:'masuk',uang:v,ket:'Pindah dari '+a,awal:true,pindah:t,t});
+  save();e.target.reset();render();
+  pesan(saved?`${rp(v)} dipindahkan dari ${a} ke ${b} ✓`:'Tercatat, tetapi browser ini tidak bisa menyimpannya.');
 };
 $('r').onsubmit=e=>{
   e.preventDefault();
